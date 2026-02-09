@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>חיפוש שאלות – הצגת תשובה נכונה</title>
+  <style>
+    body{font-family:Arial;max-width:950px;margin:40px auto;padding:0 12px}
+    .card{border:1px solid #ddd;border-radius:12px;padding:18px}
+    input{width:100%;padding:10px 12px;border:1px solid #ccc;border-radius:10px;font-size:16px;direction:rtl}
+    .muted{color:#666}
+    .result{width:100%;text-align:right;padding:10px 12px;border-radius:10px;border:1px solid #ddd;background:#fff;cursor:pointer}
+    .result:hover{background:#fafafa}
+    .opt{width:100%;text-align:right;padding:12px 14px;border-radius:10px;border:1px solid #ccc;background:#fff;margin:8px 0}
+    .opt.correct{background:#d7f7d7;border-color:#75c775}
+    .pill{display:inline-block;padding:4px 10px;border:1px solid #ddd;border-radius:999px;background:#fafafa}
+    .grid{display:grid;gap:8px}
+  </style>
+</head>
+<body>
+  <h1>חיפוש שאלות</h1>
+  <div class="card">
+    <div class="grid">
+      <div class="muted">הקלד כדי לחפש בשאלה <b>וגם</b> בתשובות. לחץ על תוצאה כדי לראות את התשובה הנכונה מסומנת.</div>
+      <input id="q" placeholder="חפש (מינימום 2 תווים)..." />
+      <div class="muted">
+        <span class="pill">במאגר: <b id="bankSize">…</b> שאלות</span>
+        <span class="pill">מוצגות עד <b>30</b> תוצאות</span>
+      </div>
+      <div id="results" class="grid"></div>
+      <hr style="border:none;border-top:1px solid #eee" />
+      <div id="viewer"></div>
+    </div>
+  </div>
+
+<script>
+let data=null;
+const $q=document.getElementById('q');
+const $results=document.getElementById('results');
+const $viewer=document.getElementById('viewer');
+const $bankSize=document.getElementById('bankSize');
+
+function normalizeText(t){
+  return (t||'').toLowerCase().replace(/[\"'׳״.,:;!?()\[\]{}]/g,' ').replace(/\s+/g,' ').trim();
+}
+
+function matches(item, query){
+  if(!query) return true;
+  if(normalizeText(item.question).includes(query)) return true;
+  if(Array.isArray(item.options)){
+    for(const opt of item.options){
+      if(normalizeText(opt).includes(query)) return true;
+    }
+  }
+  return false;
+}
+
+function renderResults(query){
+  const list = data.questions.filter(it => matches(it, query));
+  const top = list.slice(0, 30);
+
+  if(!query || query.length < 2){
+    $results.innerHTML = '<div class="muted">הקלד לפחות 2 תווים כדי לראות תוצאות.</div>';
+    return;
+  }
+
+  if(!top.length){
+    $results.innerHTML = '<div class="muted">לא נמצאו תוצאות.</div>';
+    return;
+  }
+
+  $results.innerHTML = `<div class="muted">נמצאו <b>${list.length}</b> תוצאות (מציג עד 30).</div>` +
+    top.map(it => `<button class="result" data-id="${it.id}">${it.question}</button>`).join('');
+
+  [...$results.querySelectorAll('button[data-id]')].forEach(btn => {
+    btn.onclick = () => showQuestion(Number(btn.getAttribute('data-id')));
+  });
+}
+
+function showQuestion(id){
+  const it = data.questions.find(x => x.id === id);
+  if(!it) return;
+  const correctSet = (Array.isArray(it.correctIndices) && it.correctIndices.length)
+    ? new Set(it.correctIndices)
+    : new Set([it.correctIndex]);
+
+  $viewer.innerHTML = `
+    <h2 style="margin:0 0 8px 0">${it.question}</h2>
+    <div class="muted">התשובה/ות הנכונה/ות מסומנת בירוק ✅</div>
+    <div style="margin-top:10px"></div>
+    ${it.options.map((opt, idx) => {
+      const cls = correctSet.has(idx) ? 'opt correct' : 'opt';
+      return `<div class="${cls}">${opt}</div>`;
+    }).join('')}
+  `;
+  // גלילה לתצוגה
+  $viewer.scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+async function load(){
+  const res = await fetch('./questions.json');
+  data = await res.json();
+  $bankSize.textContent = data.questions.length;
+  $results.innerHTML = '<div class="muted">הקלד לפחות 2 תווים כדי לראות תוצאות.</div>';
+}
+
+$q.addEventListener('input', () => {
+  if(!data) return;
+  const query = normalizeText($q.value);
+  renderResults(query);
+});
+
+load();
+</script>
+</body>
+</html>
